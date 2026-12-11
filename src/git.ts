@@ -8,16 +8,6 @@ const HIDDEN_GIT_ENV = new Set([
   "GIT_OBJECT_DIRECTORY",
 ]);
 
-/** Environment for git subprocesses. Discovery follows `--cwd`, not a parent `GIT_DIR`. */
-export function gitEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value === undefined || HIDDEN_GIT_ENV.has(key)) continue;
-    env[key] = value;
-  }
-  return env;
-}
-
 export type GitResult = {
   readonly exitCode: number;
   readonly stdout: Uint8Array;
@@ -52,12 +42,30 @@ export async function spawnGit(
   return { exitCode, stdout, stderr };
 }
 
+/** Environment for git subprocesses. Discovery follows `--cwd`, not a parent `GIT_DIR`. */
+export function gitEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined || HIDDEN_GIT_ENV.has(key)) continue;
+    env[key] = value;
+  }
+  return env;
+}
+
+export function gitExitedOk(result: GitResult): boolean {
+  return result.exitCode === 0;
+}
+
+export function gitStdout(result: GitResult): Uint8Array {
+  return result.stdout;
+}
+
 export function gitFailure(
   args: readonly string[],
   result: GitResult,
 ): SelectorFailure {
   const detail = result.stderr.trim().split("\n")[0] ?? "";
-  const suffix = detail.length > 0 ? `: ${detail}` : "";
+  const suffix = detail !== "" ? `: ${detail}` : "";
   const command = args[0] ?? "command";
   return new SelectorFailure(
     2,

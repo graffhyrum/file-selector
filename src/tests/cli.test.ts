@@ -2,10 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { gitEnv } from "./git.ts";
-
-const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
+import { gitEnv } from "../git.ts";
+import { main } from "../cli.ts";
+import { exclusive } from "./lock.test.ts";
 
 type Run = {
   readonly exitCode: number;
@@ -30,27 +29,6 @@ async function withDir(run: (dir: string) => Promise<void>): Promise<void> {
     await run(dir);
   } finally {
     await rm(dir, { recursive: true, force: true });
-  }
-}
-
-async function runGit(
-  args: readonly string[],
-  cwd: string,
-  env: Readonly<Record<string, string>> = {},
-): Promise<void> {
-  const proc = Bun.spawn(["git", ...args], {
-    cwd,
-    env: { ...gitEnv(), ...env },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stderr, exitCode] = await Promise.all([
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} exited ${exitCode}: ${stderr}`);
   }
 }
 
@@ -82,24 +60,67 @@ async function initRepo(
   );
 }
 
-async function runCli(
-  dir: string,
-  args: readonly string[] = [],
+async function runGit(
+  args: readonly string[],
+  cwd: string,
   env: Readonly<Record<string, string>> = {},
-): Promise<Run> {
-  const proc = Bun.spawn(["bun", cli, ...args], {
-    cwd: dir,
+): Promise<void> {
+  const proc = Bun.spawn(["git", ...args], {
+    cwd,
     env: { ...gitEnv(), ...env },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
+  const [stderr, exitCode] = await Promise.all([
     new Response(proc.stderr).text(),
     proc.exited,
   ]);
-  return { exitCode, stdout, stderr };
+  if (exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")} exited ${exitCode}: ${stderr}`);
+  }
+}
+
+async function runCli(
+  dir: string,
+  args: readonly string[] = [],
+  env: Readonly<Record<string, string>> = {},
+): Promise<Run> {
+  return exclusive(async () => {
+    const previous = new Map(Object.entries(process.env));
+    for (const [key, value] of Object.entries(env)) process.env[key] = value;
+    let stdout = "";
+    let stderr = "";
+    const writeOut = process.stdout.write;
+    const writeErr = process.stderr.write;
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      stdout +=
+        typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      stderr +=
+        typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    const cwd = process.cwd();
+    try {
+      process.chdir(dir);
+      const exitCode = await main(["file-selector", "file-selector", ...args]);
+      return { exitCode, stdout, stderr };
+    } finally {
+      process.chdir(cwd);
+      process.stdout.write = writeOut;
+      process.stderr.write = writeErr;
+      for (const key of Object.keys(process.env)) {
+        if (!previous.has(key)) delete process.env[key];
+      }
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
 }
 
 test("staged paths ignore unrelated unstaged edits", async () => {
@@ -287,7 +308,7 @@ test("usage errors and a non-repository exit 2 with empty stdout", async () => {
     const version = await runCli(dir, ["--version"]);
     expect(version.exitCode).toBe(0);
     const pkg = (await Bun.file(
-      new URL("../package.json", import.meta.url),
+      new URL("../../package.json", import.meta.url),
     ).json()) as { version: string };
     expect(version.stdout).toBe(`${pkg.version}\n`);
   });
@@ -361,4 +382,50 @@ test("a repository directory with a trailing space stays that directory", async 
   } finally {
     await rm(parent, { recursive: true, force: true });
   }
+});
+
+test("usage rejects a bad format, a file cwd, an unknown flag, and a bad revision", async () => {
+  await withDir(async (dir) => {
+    await initRepo(dir, { "a.ts": "export const a = 1;\n" });
+    const format = await runCli(dir, ["--format", "xml"]);
+    expect(format.exitCode).toBe(2);
+    expect(format.stderr).toContain("--format");
+    const file = path.join(dir, "a.ts");
+    const cwd = await runCli(dir, ["--cwd", file]);
+    expect(cwd.exitCode).toBe(2);
+    expect(cwd.stderr).toContain("--cwd is not a directory");
+    const unknown = await runCli(dir, ["--nope"]);
+    expect(unknown.exitCode).toBe(2);
+    expect(unknown.stderr).toContain("--nope");
+    const positional = await runCli(dir, ["extra"]);
+    expect(positional.exitCode).toBe(2);
+    for (const rev of ["", "a..b", "a b", "a\\b"]) {
+      const result = await runCli(dir, ["--since", rev]);
+      expect(result.exitCode).toBe(2);
+      expect(result.stderr).toContain("invalid revision");
+    }
+    const dashed = await runCli(dir, ["--since=-x"]);
+    expect(dashed.exitCode).toBe(2);
+    expect(dashed.stderr).toContain("invalid revision");
+  });
+});
+
+test("--since without a commit explains that a commit is required", async () => {
+  await withDir(async (dir) => {
+    await runGit(["init", "-q", "-b", "main"], dir);
+    const result = await runCli(dir, ["--since", "HEAD"]);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("needs a commit");
+  });
+});
+
+test("GIT_DIR in the environment does not hide the repository", async () => {
+  await withDir(async (dir) => {
+    await initRepo(dir, { "a.ts": "export const a = 1;\n" });
+    await Bun.write(path.join(dir, "a.ts"), "export const a = 2;\n");
+    await runGit(["add", "a.ts"], dir);
+    const result = await runCli(dir, [], { GIT_DIR: "/nowhere" });
+    expect(result.exitCode).toBe(0);
+    expect(pathsFromSelectorStdout(result.stdout)).toEqual(["a.ts"]);
+  });
 });

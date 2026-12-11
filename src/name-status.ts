@@ -17,7 +17,6 @@ export type Selection = {
 };
 
 const RENAMED = /^([RC])(\d+)$/;
-const SINGLE = /^([ADMT])$/;
 
 const SINGLE_KIND = {
   A: "add",
@@ -26,68 +25,41 @@ const SINGLE_KIND = {
   T: "typechange",
 } as const;
 
-/** Split git `-z` output. A trailing NUL does not produce an empty field. */
-export function splitNul(bytes: Uint8Array): string[] {
-  if (bytes.length === 0) return [];
-  const parts: string[] = [];
-  let start = 0;
-  for (let i = 0; i < bytes.length; i++) {
-    if (bytes[i] !== 0) continue;
-    parts.push(decodeUtf8(bytes.subarray(start, i)));
-    start = i + 1;
-  }
-  if (start < bytes.length) parts.push(decodeUtf8(bytes.subarray(start)));
-  if (parts.at(-1) === "") parts.pop();
-  return parts;
+export function selectionFiles(selection: Selection): readonly string[] {
+  return selection.files;
 }
 
-export function decodeUtf8(bytes: Uint8Array): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      bytes,
-    );
-  } catch {
-    throw new SelectorFailure(2, "file-selector: git output is not UTF-8");
-  }
+export function selectionRenames(selection: Selection): readonly Rename[] {
+  return selection.renames;
 }
 
-export function parseNameStatus(bytes: Uint8Array): Change[] {
-  const parts = splitNul(bytes);
-  const changes: Change[] = [];
-  let index = 0;
-  while (index < parts.length) {
-    const status = parts[index];
-    if (status === undefined) break;
-    index += 1;
-    const renamed = RENAMED.exec(status);
-    if (renamed) {
-      const letter = renamed[1];
-      const from = take(parts, index);
-      const to = take(parts, index + 1);
-      index += 2;
-      changes.push({
-        kind: letter === "R" ? "rename" : "copy",
-        from,
-        to,
-      });
-      continue;
-    }
-    const single = SINGLE.exec(status);
-    const letter = single?.[1];
-    if (letter === undefined || !(letter in SINGLE_KIND)) {
-      throw new SelectorFailure(
-        2,
-        `file-selector: unsupported git status ${status}`,
-      );
-    }
-    const kind = SINGLE_KIND[letter as keyof typeof SINGLE_KIND];
-    changes.push({ kind, path: take(parts, index) });
-    index += 1;
-  }
-  return changes;
+export function selectionDeletes(selection: Selection): readonly string[] {
+  return selection.deletes;
 }
 
-export function selectChanges(changes: readonly Change[]): Selection {
+export function toSelection(bytes: Uint8Array): Selection {
+  const selection = selectChanges(parseNameStatus(bytes));
+  assertPortablePaths(selection);
+  return selection;
+}
+
+export function dirtySelection(
+  selection: Selection,
+  dirty: readonly string[],
+): string[] {
+  return partialPaths(selection.files, dirty);
+}
+
+export function partialPaths(
+  files: readonly string[],
+  dirty: readonly string[],
+): string[] {
+  const dirtySet = new Set<string>();
+  for (const file of dirty) dirtySet.add(file);
+  return files.filter((file) => dirtySet.has(file));
+}
+
+function selectChanges(changes: readonly Change[]): Selection {
   const files: string[] = [];
   const renames: Rename[] = [];
   const deletes: string[] = [];
@@ -116,21 +88,91 @@ export function selectChanges(changes: readonly Change[]): Selection {
   };
 }
 
-export function toSelection(bytes: Uint8Array): Selection {
-  const selection = selectChanges(parseNameStatus(bytes));
-  assertPortablePaths(selection);
-  return selection;
+function uniqueSorted(paths: readonly string[]): string[] {
+  return [...new Set(paths)].sort(comparePath);
 }
 
-export function partialPaths(
-  files: readonly string[],
-  dirty: readonly string[],
-): string[] {
-  const dirtySet = new Set(dirty);
-  return files.filter((file) => dirtySet.has(file));
+export function comparePath(a: string, b: string): number {
+  if (a < b) return -1;
+  if (b < a) return 1;
+  return 0;
 }
 
-export function assertPortablePaths(selection: Selection): void {
+export function parseNameStatus(bytes: Uint8Array): Change[] {
+  const parts = splitNul(bytes);
+  const changes: Change[] = [];
+  let index = 0;
+  while (index < parts.length) {
+    const status = parts[index] ?? "";
+    index += 1;
+    const renamed = RENAMED.exec(status);
+    if (renamed) {
+      const letter = renamed[1];
+      const from = take(parts, index);
+      const to = take(parts, index + 1);
+      index += 2;
+      changes.push({
+        kind: letter === "R" ? "rename" : "copy",
+        from,
+        to,
+      });
+      continue;
+    }
+    const single = /^[ADMT]$/.exec(status);
+    const letter = single?.[0];
+    if (letter === undefined) {
+      throw new SelectorFailure(
+        2,
+        `file-selector: unsupported git status ${status}`,
+      );
+    }
+    const kind = SINGLE_KIND[letter as keyof typeof SINGLE_KIND];
+    changes.push({ kind, path: take(parts, index) });
+    index += 1;
+  }
+  return changes;
+}
+
+/** Split git `-z` output. A trailing NUL does not produce an empty field. */
+export function splitNul(bytes: Uint8Array): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let index = 0;
+  if (typeof start !== "number") {
+    throw new SelectorFailure(
+      2,
+      "file-selector: git name-status output ended early",
+    );
+  }
+  if (typeof index !== "number") {
+    throw new SelectorFailure(
+      2,
+      "file-selector: git name-status output ended early",
+    );
+  }
+  for (const byte of bytes) {
+    if (byte === 0) {
+      parts.push(decodeUtf8(bytes.subarray(start, index)));
+      start = index + 1;
+    }
+    index += 1;
+  }
+  if (start !== bytes.length) parts.push(decodeUtf8(bytes.subarray(start)));
+  if (parts.at(-1) === "") parts.pop();
+  return parts;
+}
+
+export function decodeUtf8(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    );
+  } catch {
+    throw new SelectorFailure(2, "file-selector: git output is not UTF-8");
+  }
+}
+
+function assertPortablePaths(selection: Selection): void {
   const paths = [
     ...selection.files,
     ...selection.deletes,
@@ -168,14 +210,4 @@ function take(parts: readonly string[], index: number): string {
     );
   }
   return value;
-}
-
-function uniqueSorted(paths: readonly string[]): string[] {
-  return [...new Set(paths)].sort(comparePath);
-}
-
-function comparePath(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
 }
