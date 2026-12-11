@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="file-selector" width="480" height="96">
+<img src="https://raw.githubusercontent.com/graffhyrum/file-selector/main/docs/assets/banner.svg" alt="file-selector" width="480" height="96">
 
 [![Bun 1.4.5](https://img.shields.io/badge/Bun-1.4.5-f9f1e1?logo=bun)](https://bun.sh)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
@@ -72,7 +72,7 @@ bun src/cli.ts | rule-validator --files-from -
 bun add -d @graffhyrum/file-selector
 ```
 
-The `bin` is `src/cli.ts`. The package is published to npm as `@graffhyrum/file-selector`; its license is MIT. This repository's `githooks/pre-commit` runs `scripts/pre-commit.ts`, which passes the selector's staged paths to the quality gates with `--files-from`.
+The `bin` is `src/cli.ts`. The package is published to npm as `@graffhyrum/file-selector`; its license is MIT. This repository's `.githooks/pre-commit` runs `bun scripts/pre-commit.ts`, which passes the selector's staged paths to fmt, oxlint, stepdown-rule, and rule-validator.
 
 ## Quick start
 
@@ -121,7 +121,7 @@ HEAD...rev (--since)  ─┘        │
 
 ## Configuration
 
-There is no config file. The CLI's inputs are git state plus flags. `scripts/pre-commit.ts` reads `--staged --format json` from this package's CLI and, when `files` is non-empty, passes those paths to the gates with `--files-from`. `githooks/pre-commit` is that runner. `bun install` points `core.hooksPath` at `githooks`.
+There is no config file. The CLI's inputs are git state plus flags. `scripts/pre-commit.ts` reads `--staged --format json` from this package's CLI and, when `files` is non-empty, passes those paths to the file-scoped gates. `.githooks/pre-commit` invokes that script. `bun install` points `core.hooksPath` at `.githooks`.
 
 ## Exit codes
 

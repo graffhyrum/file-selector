@@ -21,10 +21,17 @@ The path contract is [docs/adr/0001-file-scoped-quality-gates.md](docs/adr/0001-
 
 Do not skip a step, seed a baseline to hide violations, or lower a threshold. Published `@graffhyrum/deslop-please-ts@0.4.0` omits root `test-file.ts`, which `src/lint.ts` imports. `patches/@graffhyrum%2Fdeslop-please-ts@0.4.0.patch` adds that file so the gate can start. The checks themselves are unchanged.
 
-## Pre-commit
+## Hooks
 
-`githooks/pre-commit` is a Bun script, not a shell script. `bun install` sets `core.hooksPath` to `githooks`. The runner is `scripts/pre-commit.ts`. It executes this repo's `src/cli.ts --staged --format json`. Exit 1 or 2 aborts. Empty `files` exits 0 and starts no gate. Otherwise it writes the path list and the `from<TAB>to` rename list, runs `AGENT=1 bun test --coverage` so crap4ts has lcov, then runs stepdown-rule (analyze) and rule-validator with `--files-from` and `--renames-from`. crap4ts and mutate4ts receive the same selection with `*.test.ts` removed: an explicit test path is scored as uncovered, and an empty `--files-from` is a full scan, so a test-only selection skips those two gates. deslop-please-ts 0.4.0 has no `--files-from` flag; a non-empty selection runs it on the project.
+Four layers. `bun run vet --help` prints usage and exits 0. `bun run vet --quiet` runs the same gates and prints a gate's output only when that gate fails.
+
+1. `.cursor/hooks.json` runs `bun run vet --quiet` when an agent stops.
+2. `bun install` runs `scripts/setup-hooks.ts`, which sets `core.hooksPath` to `.githooks` when the directory is a git work tree and leaves the config alone otherwise. `.githooks/pre-commit` runs `bun scripts/pre-commit.ts`. The script reads `git status --porcelain=v1` and exits 1 when a staged path also has unstaged edits. It then runs this repo's `src/cli.ts --staged --format json`. Exit 1 or 2 aborts. Empty `files` exits 0 and starts no gate. Otherwise it runs `bun fmt --no-script --check` and `oxlint --type-aware` on the staged paths those tools can read, then `stepdown-rule analyze` and `rule-validator` with `--files-from` and `--renames-from`. An empty `--files-from` is a full scan, so a tool with no in-scope path is skipped.
+3. `.githooks/pre-push` and `.githooks/pre-merge-commit` run `bun scripts/pre-push.ts` with the hook name. That script runs `bun run vet`. There is no pull-request CI workflow.
+4. `.github/workflows/publish.yml` is the only GitHub Actions workflow. It checks out with `persist-credentials: false`, installs Bun canary and Node 26, runs `bun install --frozen-lockfile && bun run vet`, publishes with `npm publish --provenance --access public`, and on `v*` tags creates a GitHub release. There is no `NPM_TOKEN`.
+
+Each hook appends one JSON object to `.vet-metrics.jsonl`. Pre-commit records `timestamp`, `hook`, `durationMs`, `fileCount`, `exitCode`, and `failedStep`. Push and merge record `timestamp`, `hook`, `durationMs`, and `exitCode`.
 
 ## Release
 
-`.changeset/config.json` has `"access": "public"`. `.github/workflows/ci.yml` runs `bun install --frozen-lockfile && bun run vet` on pushes to `main` and on pull requests. `.github/workflows/publish.yml` runs on `v*` tags and `workflow_dispatch`, uses npm Trusted Publishing (`id-token: write`), and runs `npm publish --provenance --access public` after vet. There is no `NPM_TOKEN`.
+`.changeset/config.json` has `"access": "public"`. Trusted Publishing uses `id-token: write`. Releases use `contents: write`.

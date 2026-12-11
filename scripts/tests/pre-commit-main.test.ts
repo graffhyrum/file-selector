@@ -3,13 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { exclusive } from "../../src/tests/lock.test.ts";
-import { envFor, main } from "../pre-commit.ts";
-
-test("AGENT is set only for bun test", () => {
-  expect(envFor(["bun", "test"])?.AGENT).toBe("1");
-  expect(envFor(["bun", "fmt"])).toBeUndefined();
-  expect(envFor(["rule-validator", "test"])).toBeUndefined();
-});
+import { main } from "../pre-commit.ts";
 
 test("main returns zero when the index has no staged paths", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "file-selector-commit-"));
@@ -20,6 +14,19 @@ test("main returns zero when the index has no staged paths", async () => {
       process.chdir(dir);
       try {
         expect(await main()).toBe(0);
+        const text = await Bun.file(
+          path.join(dir, ".vet-metrics.jsonl"),
+        ).text();
+        const record = JSON.parse(text) as {
+          hook: string;
+          exitCode: number;
+          fileCount: number;
+          failedStep: string | null;
+        };
+        expect(record.hook).toBe("pre-commit");
+        expect(record.exitCode).toBe(0);
+        expect(record.fileCount).toBe(0);
+        expect(record.failedStep).toBeNull();
       } finally {
         process.chdir(cwd);
       }
