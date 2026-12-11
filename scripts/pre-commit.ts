@@ -2,17 +2,44 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { appendMetric, type PreCommitMetric } from "./metrics.ts";
+import {
+  listedFiles,
+  listedRenames,
+  partialMessage,
+  partialPaths,
+} from "./staged.ts";
+
+const METRICS = ".vet-metrics.jsonl";
+const FORMAT_EXT = [
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".mts",
+  ".cts",
+  ".json",
+  ".jsonc",
+  ".md",
+  ".yml",
+  ".yaml",
+  ".toml",
+  ".html",
+  ".css",
+];
+const LINT_EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
 
 export type Spawn = (
   argv: readonly string[],
   env: Readonly<Record<string, string>> | undefined,
 ) => Promise<readonly [number, string, string]>;
 
-type RenamePair = { readonly from: string; readonly to: string };
-
-type SelectionJson = {
-  readonly files?: unknown;
-  readonly renames?: unknown;
+type Outcome = {
+  readonly exitCode: number;
+  readonly fileCount: number;
+  readonly failedStep: string | null;
 };
 
 export async function main(): Promise<number> {
@@ -26,80 +53,131 @@ export async function runPreCommit(
   writeLists: (
     files: string,
     renames: string,
-  ) => Promise<readonly [string, string, string]>,
+  ) => Promise<readonly [string, string]>,
   writeErr: (text: string) => void,
   writeOut: (text: string) => void = (text) => {
     process.stdout.write(text);
   },
+  record: (entry: PreCommitMetric) => Promise<void> = (entry) =>
+    appendMetric(METRICS, entry),
+  now: () => number = Date.now,
 ): Promise<number> {
-  const [code, stdout, stderr] = await spawn(selectorArgv(), undefined);
-  if (code !== 0) {
-    if (stderr !== "") writeErr(stderr);
-    return code;
-  }
-  let listed: readonly [string, string];
+  const started = now();
+  const outcome = await commitOutcome(spawn, writeLists, writeErr, writeOut);
+  const finished = now();
+  await record(commitRecord(finished, finished - started, outcome));
+  return outcome.exitCode;
+}
+
+async function commitOutcome(
+  spawn: Spawn,
+  writeLists: (
+    files: string,
+    renames: string,
+  ) => Promise<readonly [string, string]>,
+  writeErr: (text: string) => void,
+  writeOut: (text: string) => void,
+): Promise<Outcome> {
+  const status = await spawn(["git", "status", "--porcelain=v1"], undefined);
+  const blocked = statusOutcome(status, writeErr);
+  if (blocked !== undefined) return blocked;
+  const selected = await spawn(selectorArgv(), undefined);
+  const refused = selectorOutcome(selected, writeErr);
+  if (refused !== undefined) return refused;
+  let files: readonly string[];
+  let renames: readonly string[];
   try {
-    listed = [selectionFilesText(stdout), selectionRenamesText(stdout)];
+    files = listedFiles(selected[1]);
+    renames = listedRenames(selected[1]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     writeErr(`${message}\n`);
-    return 2;
+    return { exitCode: 2, fileCount: 0, failedStep: "file-selector" };
   }
-  const [files, renames] = listed;
-  if (files === "") return 0;
-  const [filesPath, renamesPath, sourcesPath] = await writeLists(
-    files,
-    renames,
+  if (files.length === 0) {
+    return { exitCode: 0, fileCount: 0, failedStep: null };
+  }
+  const [filesPath, renamesPath] = await writeLists(
+    textList(files),
+    textList(renames),
   );
-  for (const argv of commitCommands(
-    stdout,
-    filesPath,
-    renamesPath,
-    sourcesPath,
-  )) {
-    const [gateCode, gateOut, gateErr] = await spawn(argv, envFor(argv));
-    if (gateCode !== 0) {
-      if (gateOut !== "") writeOut(gateOut);
-      if (gateErr !== "") writeErr(gateErr);
-      return gateCode;
-    }
+  return gateOutcome(spawn, files, filesPath, renamesPath, writeErr, writeOut);
+}
+
+function textList(lines: readonly string[]): string {
+  if (lines.length === 0) return "";
+  return `${lines.join("\n")}\n`;
+}
+
+function statusOutcome(
+  status: readonly [number, string, string],
+  writeErr: (text: string) => void,
+): Outcome | undefined {
+  const [code, stdout, stderr] = status;
+  if (code !== 0) {
+    if (stderr !== "") writeErr(stderr);
+    return { exitCode: code, fileCount: 0, failedStep: "status" };
   }
-  return 0;
+  const partial = partialPaths(stdout);
+  if (partial.length === 0) return undefined;
+  writeErr(partialMessage(partial));
+  return {
+    exitCode: 1,
+    fileCount: partial.length,
+    failedStep: "partial-staging",
+  };
 }
 
-export async function writeSelectionFiles(
-  files: string,
-  renames: string,
-): Promise<readonly [string, string, string]> {
-  const dir = await mkdtemp(path.join(tmpdir(), "file-selector-commit-"));
-  const filesPath = path.join(dir, "files");
-  const renamesPath = path.join(dir, "renames");
-  const sourcesPath = path.join(dir, "sources");
-  await Bun.write(filesPath, files);
-  await Bun.write(renamesPath, renames);
-  await Bun.write(sourcesPath, productionText(files));
-  return [filesPath, renamesPath, sourcesPath];
+function selectorOutcome(
+  selected: readonly [number, string, string],
+  writeErr: (text: string) => void,
+): Outcome | undefined {
+  const [code, , stderr] = selected;
+  if (code === 0) return undefined;
+  if (stderr !== "") writeErr(stderr);
+  return { exitCode: code, fileCount: 0, failedStep: "file-selector" };
 }
 
-function productionText(files: string): string {
-  const kept: string[] = [];
-  for (const line of files.split("\n")) {
-    if (line === "" || line.endsWith(".test.ts")) continue;
-    kept.push(line);
-  }
-  if (kept.length === 0) return "";
-  return `${kept.join("\n")}\n`;
+function selectorArgv(): readonly string[] {
+  const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+  return ["bun", cli, "--staged", "--format", "json"];
 }
 
-export function commitCommands(
-  stdout: string,
+async function gateOutcome(
+  spawn: Spawn,
+  files: readonly string[],
   filesPath: string,
   renamesPath: string,
-  sourcesPath: string,
+  writeErr: (text: string) => void,
+  writeOut: (text: string) => void,
+): Promise<Outcome> {
+  for (const argv of gateArgv(files, filesPath, renamesPath)) {
+    const [code, stdout, stderr] = await spawn(argv, undefined);
+    if (code === 0) continue;
+    if (stdout !== "") writeOut(stdout);
+    if (stderr !== "") writeErr(stderr);
+    return {
+      exitCode: code,
+      fileCount: files.length,
+      failedStep: stepName(argv),
+    };
+  }
+  return { exitCode: 0, fileCount: files.length, failedStep: null };
+}
+
+function gateArgv(
+  files: readonly string[],
+  filesPath: string,
+  renamesPath: string,
 ): readonly (readonly string[])[] {
-  if (fileList(stdout).length === 0) return [];
-  const commands: (readonly string[])[] = [
-    ["bun", "test", "--coverage"],
+  const commands: (readonly string[])[] = [];
+  const formatted = files.filter(isFormatted);
+  if (formatted.length > 0) {
+    commands.push(["bun", "fmt", "--no-script", "--check", ...formatted]);
+  }
+  const linted = files.filter(isLinted);
+  if (linted.length > 0) commands.push(["oxlint", "--type-aware", ...linted]);
+  commands.push(
     [
       "stepdown-rule",
       "analyze",
@@ -115,130 +193,57 @@ export function commitCommands(
       "--renames-from",
       renamesPath,
     ],
-  ];
-  if (scoreCount(stdout) !== 0) {
-    commands.push(
-      [
-        "crap4ts",
-        "-c",
-        "coverage/lcov.info",
-        "-f",
-        "lcov",
-        "--exclude",
-        "**/*.test.ts",
-        "--files-from",
-        sourcesPath,
-        "--renames-from",
-        renamesPath,
-      ],
-      ["deslop-please-ts"],
-      ["mutate4ts", "--files-from", sourcesPath, "--renames-from", renamesPath],
-    );
-  } else {
-    commands.push(["deslop-please-ts"]);
-  }
+  );
   return commands;
 }
 
-function scoreCount(stdout: string): number {
-  let count = 0;
-  for (const file of fileList(stdout)) {
-    if (file.endsWith(".test.ts")) continue;
-    count += 1;
-  }
-  return count;
+export function stepName(argv: readonly string[]): string {
+  if (argv[0] === "bun") return "fmt";
+  if (argv[0] === "oxlint") return "lint";
+  return argv[0] ?? "gate";
 }
 
-export function selectionFilesText(stdout: string): string {
-  const files = fileList(stdout);
-  if (files.length === 0) return "";
-  return `${files.join("\n")}\n`;
+function isFormatted(file: string): boolean {
+  return FORMAT_EXT.includes(extensionOf(file));
 }
 
-export function selectionRenamesText(stdout: string): string {
-  const pairs = renamePairs(parsed(stdout).renames);
-  if (pairs.length === 0) return "";
-  return `${pairs.map((pair) => `${pair.from}\t${pair.to}`).join("\n")}\n`;
+function isLinted(file: string): boolean {
+  return LINT_EXT.includes(extensionOf(file));
 }
 
-export function envFor(
-  argv: readonly string[],
-): Readonly<Record<string, string>> | undefined {
-  if (argv[0] === "bun" && argv[1] === "test") return withAgent(process.env);
-  return undefined;
+export function extensionOf(file: string): string {
+  const slash = file.lastIndexOf("/");
+  const base = slash === -1 ? file : file.slice(slash + 1);
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0) return "";
+  return base.slice(dot);
 }
 
-function withAgent(
-  source: NodeJS.ProcessEnv,
-): Readonly<Record<string, string>> {
-  const env = stringEnv(source);
-  env.AGENT = "1";
-  return env;
+function commitRecord(
+  finished: number,
+  durationMs: number,
+  outcome: Outcome,
+): PreCommitMetric {
+  return {
+    timestamp: new Date(finished).toISOString(),
+    hook: "pre-commit",
+    durationMs,
+    fileCount: outcome.fileCount,
+    exitCode: outcome.exitCode,
+    failedStep: outcome.failedStep,
+  };
 }
 
-function selectorArgv(): readonly string[] {
-  const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
-  return ["bun", cli, "--staged", "--format", "json"];
-}
-
-function fileList(stdout: string): readonly string[] {
-  return strings(parsed(stdout).files, "files");
-}
-
-function parsed(stdout: string): SelectionJson {
-  let document: unknown;
-  try {
-    document = JSON.parse(stdout);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`file-selector: selection is not JSON: ${message}`);
-  }
-  if (
-    typeof document !== "object" ||
-    document === null ||
-    Array.isArray(document)
-  ) {
-    throw new Error("file-selector: selection is not an object");
-  }
-  return document as SelectionJson;
-}
-
-function strings(value: unknown, label: string): string[] {
-  if (!Array.isArray(value)) {
-    throw new Error(`file-selector: selection ${label} is not an array`);
-  }
-  const out: string[] = [];
-  for (const entry of value) {
-    if (typeof entry !== "string") {
-      throw new Error(
-        `file-selector: selection ${label} entry is not a string`,
-      );
-    }
-    out.push(entry);
-  }
-  return out;
-}
-
-function renamePairs(value: unknown): readonly RenamePair[] {
-  if (!Array.isArray(value)) {
-    throw new Error("file-selector: selection renames is not an array");
-  }
-  const pairs: RenamePair[] = [];
-  for (const entry of value) {
-    pairs.push(renamePair(entry));
-  }
-  return pairs;
-}
-
-function renamePair(entry: unknown): RenamePair {
-  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
-    throw new Error("file-selector: selection rename is not an object");
-  }
-  const record = entry as { readonly from?: unknown; readonly to?: unknown };
-  if (typeof record.from !== "string" || typeof record.to !== "string") {
-    throw new Error("file-selector: selection rename paths are not strings");
-  }
-  return { from: record.from, to: record.to };
+export async function writeSelectionFiles(
+  files: string,
+  renames: string,
+): Promise<readonly [string, string]> {
+  const dir = await mkdtemp(path.join(tmpdir(), "file-selector-commit-"));
+  const filesPath = path.join(dir, "files");
+  const renamesPath = path.join(dir, "renames");
+  await Bun.write(filesPath, files);
+  await Bun.write(renamesPath, renames);
+  return [filesPath, renamesPath];
 }
 
 export async function bunSpawn(
@@ -259,7 +264,16 @@ export async function bunSpawn(
 function spawnEnv(
   env: Readonly<Record<string, string>> | undefined,
 ): Record<string, string> {
-  return stringEnv(env === undefined ? process.env : env);
+  return withBin(stringEnv(env === undefined ? process.env : env));
+}
+
+function withBin(env: Record<string, string>): Record<string, string> {
+  const binDir = fileURLToPath(
+    new URL("../node_modules/.bin", import.meta.url),
+  );
+  const next = { ...env };
+  next.PATH = `${binDir}${path.delimiter}${env.PATH ?? ""}`;
+  return next;
 }
 
 function stringEnv(

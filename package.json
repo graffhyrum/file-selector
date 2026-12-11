@@ -43,7 +43,7 @@
     "check": "bun check --no-script",
     "lint": "oxlint",
     "test": "bun test",
-    "prepare": "bun scripts/install-hooks.ts",
+    "prepare": "bun scripts/setup-hooks.ts",
     "precommit": "bun scripts/pre-commit.ts",
     "stepdown-rule": "stepdown-rule",
     "rule-validator": "rule-validator",

@@ -1,9 +1,32 @@
 import { fileURLToPath } from "node:url";
 
+const HELP = `Usage: bun run vet [--quiet]
+
+Run the quality gates in order and stop at the first non-zero exit.
+
+      --quiet   Print output only from a gate that fails
+  -h, --help    Show this help
+`;
+
 export type Spawn = (
   argv: readonly string[],
   env: Readonly<Record<string, string>> | undefined,
 ) => Promise<number>;
+
+export async function main(
+  argv: readonly string[],
+  run: (spawn: Spawn) => Promise<number> = runVet,
+): Promise<number> {
+  const flag = argv[2];
+  if (flag === "--help" || flag === "-h") {
+    process.stdout.write(HELP);
+    return 0;
+  }
+  if (flag === "--quiet") return run(quietSpawn);
+  if (flag === undefined) return run(bunSpawn);
+  process.stderr.write(`vet: unknown argument ${flag}\n`);
+  return 2;
+}
 
 type Step = {
   readonly label: string;
@@ -120,6 +143,29 @@ export async function bunSpawn(
   return proc.exited;
 }
 
+export async function quietSpawn(
+  argv: readonly string[],
+  env: Readonly<Record<string, string>> | undefined,
+): Promise<number> {
+  const proc = Bun.spawn([...argv], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    env: spawnEnv(env),
+  });
+  const stdout = await new Response(proc.stdout).text();
+  const stderr = await new Response(proc.stderr).text();
+  const code = await proc.exited;
+  if (code === 0) return code;
+  writeCaptured(stdout, stderr);
+  return code;
+}
+
+function writeCaptured(stdout: string, stderr: string): void {
+  if (stdout !== "") process.stdout.write(stdout);
+  if (stderr !== "") process.stderr.write(stderr);
+}
+
 function spawnEnv(
   env: Readonly<Record<string, string>> | undefined,
 ): Record<string, string> {
@@ -137,4 +183,4 @@ function stringEnv(
   return copy;
 }
 
-if (import.meta.main) process.exit(await runVet(bunSpawn));
+if (import.meta.main) process.exit(await main(process.argv));
