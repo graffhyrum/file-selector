@@ -2,8 +2,9 @@
 import { stat } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import path from "node:path";
-import { SelectorFailure } from "./failure.ts";
+import { SelectorFailure, selectorExitCode } from "./failure.ts";
 import { formatJson, formatPathList } from "./format.ts";
+import { selectionFiles } from "./name-status.ts";
 import { selectPaths, type Mode } from "./select.ts";
 
 const HELP = `Usage: file-selector [--staged] [--since <rev>] [--format text|json] [--cwd <dir>]
@@ -56,7 +57,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     const body =
       options.format === "json"
         ? formatJson(selection)
-        : formatPathList(selection.files);
+        : formatPathList(selectionFiles(selection));
     process.stdout.write(body);
     return 0;
   } catch (error) {
@@ -65,7 +66,7 @@ export async function main(argv: readonly string[]): Promise<number> {
         ? error.message
         : `file-selector: ${error instanceof Error ? error.message : String(error)}`;
     process.stderr.write(`${message}\n`);
-    return error instanceof SelectorFailure ? error.exitCode : 2;
+    return error instanceof SelectorFailure ? selectorExitCode(error) : 2;
   }
 }
 

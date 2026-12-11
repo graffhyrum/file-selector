@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@graffhyrum/file-selector",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "List staged git paths for file-scoped quality gates",
   "keywords": [
     "file-selector",
@@ -39,16 +39,32 @@
     "access": "public"
   },
   "scripts": {
-    "fmt": "bun fmt --no-script src package.json tsconfig.json",
-    "fmt:check": "bun fmt --no-script --check src package.json tsconfig.json",
-    "lint": "oxlint src",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "fmt": "bun fmt --no-script",
+    "check": "bun check --no-script",
+    "lint": "oxlint",
     "test": "bun test",
-    "vet": "bun run fmt:check && bun run lint && bun run typecheck && bun run test"
+    "prepare": "bun scripts/install-hooks.ts",
+    "precommit": "bun scripts/pre-commit.ts",
+    "stepdown-rule": "stepdown-rule",
+    "rule-validator": "rule-validator",
+    "crap4ts": "crap4ts",
+    "deslop": "deslop-please-ts",
+    "mutate4ts": "mutate4ts",
+    "vet": "bun scripts/vet.ts"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.1.0",
+    "@graffhyrum/crap4ts": "^2.2.0",
+    "@graffhyrum/deslop-please-ts": "^0.4.0",
+    "@graffhyrum/mutate4ts": "^3.0.0",
+    "@graffhyrum/rule-validator": "^1.4.0",
+    "@graffhyrum/stepdown-rule": "^0.6.0",
     "@types/bun": "^1.4.5",
     "oxlint": "^1.89.0",
+    "oxlint-tsgolint": "^7.0.2008",
     "typescript": "^6.0.3"
+  },
+  "patchedDependencies": {
+    "@graffhyrum/deslop-please-ts@0.4.0": "patches/@graffhyrum%2Fdeslop-please-ts@0.4.0.patch"
   }
 }

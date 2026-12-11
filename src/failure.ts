@@ -8,3 +8,7 @@ export class SelectorFailure extends Error {
     this.exitCode = exitCode;
   }
 }
+
+export function selectorExitCode(failure: SelectorFailure): 1 | 2 {
+  return failure.exitCode;
+}

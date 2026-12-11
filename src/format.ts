@@ -1,4 +1,9 @@
-import type { Selection } from "./name-status.ts";
+import {
+  selectionDeletes,
+  selectionFiles,
+  selectionRenames,
+  type Selection,
+} from "./name-status.ts";
 
 export const SELECTOR_SCHEMA = "ts-quality/file-selector/v1";
 
@@ -12,8 +17,8 @@ export function formatPathList(files: readonly string[]): string {
 export function formatJson(selection: Selection): string {
   return `${JSON.stringify({
     schema: SELECTOR_SCHEMA,
-    files: selection.files,
-    renames: selection.renames,
-    deletes: selection.deletes,
+    files: selectionFiles(selection),
+    renames: selectionRenames(selection),
+    deletes: selectionDeletes(selection),
   })}\n`;
 }

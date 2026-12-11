@@ -1,8 +1,8 @@
 import { SelectorFailure } from "./failure.ts";
-import { gitFailure, spawnGit } from "./git.ts";
+import { gitExitedOk, gitFailure, gitStdout, spawnGit } from "./git.ts";
 import {
   decodeUtf8,
-  partialPaths,
+  dirtySelection,
   toSelection,
   type Selection,
 } from "./name-status.ts";
@@ -43,7 +43,7 @@ export async function selectPaths(cwd: string, mode: Mode): Promise<Selection> {
       ? ["diff", "--no-renames", "--name-only", "-z"]
       : ["diff", "--no-renames", "--name-only", "-z", "HEAD"];
   const dirty = await requireGit(dirtyArgs, toplevel);
-  const partial = partialPaths(selection.files, splitDirty(dirty));
+  const partial = dirtySelection(selection, splitDirty(dirty));
   if (partial.length > 0) {
     throw new SelectorFailure(
       1,
@@ -55,23 +55,23 @@ export async function selectPaths(cwd: string, mode: Mode): Promise<Selection> {
   return selection;
 }
 
-/** Git ends `--show-toplevel` with a newline. A trailing space in the path stays. */
-function stripTerminatingNewline(text: string): string {
-  if (text.endsWith("\r\n")) return text.slice(0, -2);
-  if (text.endsWith("\n")) return text.slice(0, -1);
-  return text;
-}
-
 async function repoRoot(cwd: string): Promise<string> {
   const result = await spawnGit(["rev-parse", "--show-toplevel"], cwd);
-  if (result.exitCode !== 0) {
+  if (!gitExitedOk(result)) {
     throw new SelectorFailure(2, "file-selector: not a git repository");
   }
-  const root = stripTerminatingNewline(decodeUtf8(result.stdout));
-  if (root.length === 0) {
+  const root = stripTerminatingNewline(decodeUtf8(gitStdout(result)));
+  if (root === "") {
     throw new SelectorFailure(2, "file-selector: not a git repository");
   }
   return root;
+}
+
+/** Git ends `--show-toplevel` with a newline. A trailing space in the path stays. */
+export function stripTerminatingNewline(text: string): string {
+  if (text.endsWith("\r\n")) return text.slice(0, -2);
+  if (text.endsWith("\n")) return text.slice(0, -1);
+  return text;
 }
 
 async function verifyRev(rev: string, cwd: string): Promise<void> {
@@ -79,7 +79,7 @@ async function verifyRev(rev: string, cwd: string): Promise<void> {
     ["rev-parse", "--verify", "--quiet", "--end-of-options", `${rev}^{commit}`],
     cwd,
   );
-  if (result.exitCode !== 0) {
+  if (!gitExitedOk(result)) {
     throw new SelectorFailure(2, `file-selector: unknown revision ${rev}`);
   }
 }
@@ -89,8 +89,8 @@ async function requireGit(
   cwd: string,
 ): Promise<Uint8Array> {
   const result = await spawnGit(args, cwd);
-  if (result.exitCode !== 0) throw gitFailure(args, result);
-  return result.stdout;
+  if (!gitExitedOk(result)) throw gitFailure(args, result);
+  return gitStdout(result);
 }
 
 async function gitSucceeds(
@@ -98,12 +98,11 @@ async function gitSucceeds(
   cwd: string,
 ): Promise<boolean> {
   const result = await spawnGit(args, cwd);
-  return result.exitCode === 0;
+  return gitExitedOk(result);
 }
 
 function splitDirty(bytes: Uint8Array): string[] {
-  if (bytes.length === 0) return [];
-  return decodeUtf8(bytes)
-    .split("\0")
-    .filter((file) => file.length > 0);
+  const text = decodeUtf8(bytes);
+  if (text === "") return [];
+  return text.split("\0").filter((file) => file !== "");
 }

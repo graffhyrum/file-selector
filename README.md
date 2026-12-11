@@ -75,14 +75,11 @@ bun src/cli.ts | rule-validator --files-from -
 
 ## Installation
 
-From the `ts-quality` repository root:
-
 ```bash
-bun install
-cd packages/file-selector
+bun add -d @graffhyrum/file-selector
 ```
 
-The `bin` is `src/cli.ts`. The package is published to npm as `@graffhyrum/file-selector`; its license is MIT. It is used by the root `githooks/pre-commit`, which passes its output to `scripts/pre-commit.ts`.
+The `bin` is `src/cli.ts`. The package is published to npm as `@graffhyrum/file-selector`; its license is MIT. This repository's `githooks/pre-commit` runs `scripts/pre-commit.ts`, which passes the selector's staged paths to the quality gates with `--files-from`.
 
 ## Quick start
 
@@ -131,7 +128,7 @@ HEAD...rev (--since)  ─┘        │
 
 ## Configuration
 
-There is no config file. The CLI's inputs are git state plus flags. A hook integration in `scripts/pre-commit.ts` consumes the default text output; the root `githooks/pre-commit` supplies the staged paths.
+There is no config file. The CLI's inputs are git state plus flags. `scripts/pre-commit.ts` reads `--staged --format json` from this package's CLI and, when `files` is non-empty, passes those paths to the gates with `--files-from`. `githooks/pre-commit` is that runner. `bun install` points `core.hooksPath` at `githooks`.
 
 ## Exit codes
 
@@ -146,10 +143,10 @@ A path can match the index and still exit 1 under `--since` when the worktree di
 ## Develop
 
 ```bash
-bun run vet          # fmt:check && lint && typecheck && test
-bun run fmt          # bun fmt --no-script src package.json tsconfig.json
-bun run lint         # oxlint src
-bun run typecheck    # tsc --noEmit -p tsconfig.json
+bun run vet          # the 10-step gate in AGENTS.md
+bun run fmt          # bun fmt --no-script
+bun run check        # bun check --no-script
+bun run lint         # oxlint; `bun lint --type-aware` adds the type-aware pass
 bun run test         # bun test
 ```
 

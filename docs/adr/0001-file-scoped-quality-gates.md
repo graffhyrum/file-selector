@@ -66,11 +66,11 @@ JSON stdout (`--format json`) is one UTF-8 JSON value plus a trailing newline, a
 
 Exit codes:
 
-| Code | Meaning |
-| ---- | ------- |
-| 0 | The list was written. It may be empty. |
-| 1 | Refusal: a path in `files` is not safe to read from the worktree. Stdout is empty. Stderr is one line per path, sorted like `files`: `file-selector: partially staged: <path>` |
-| 2 | Usage error, not a git repository, unknown revision, non-UTF-8 git output, or git failed. Stdout is empty. Stderr is `file-selector: <reason>`. |
+| Code | Meaning                                                                                                                                                                        |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | The list was written. It may be empty.                                                                                                                                         |
+| 1    | Refusal: a path in `files` is not safe to read from the worktree. Stdout is empty. Stderr is one line per path, sorted like `files`: `file-selector: partially staged: <path>` |
+| 2    | Usage error, not a git repository, unknown revision, non-UTF-8 git output, or git failed. Stdout is empty. Stderr is `file-selector: <reason>`.                                |
 
 #### Partial-staging policy
 
@@ -145,12 +145,12 @@ A scoped set is filtered after that union. A full scan uses the discovery rule b
 
 Legacy spellings, present only when that tool already had them:
 
-| Tool | Legacy spelling | How it fills the set |
-| ---- | --------------- | -------------------- |
-| rule-validator | `[pattern]` | Expanded with today's glob and today's excludes. Absent pattern on a full scan stays `**/*.{ts,tsx,js,jsx}`. |
-| stepdown-rule analyze and fix, including agents | `[patterns...]` | Expanded with today's pattern and ignore rules. Absent patterns on a full scan stay `src/**/*.ts`. |
-| crap4ts | `[files/globs...]` positionals | Same as `--files`: literal paths, not glob-expanded. |
-| mutate4ts | `<sourceFile>` positional | One literal path, the same as `--files <sourceFile>`. The argument is optional once `--files` exists. |
+| Tool                                            | Legacy spelling                | How it fills the set                                                                                         |
+| ----------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| rule-validator                                  | `[pattern]`                    | Expanded with today's glob and today's excludes. Absent pattern on a full scan stays `**/*.{ts,tsx,js,jsx}`. |
+| stepdown-rule analyze and fix, including agents | `[patterns...]`                | Expanded with today's pattern and ignore rules. Absent patterns on a full scan stay `src/**/*.ts`.           |
+| crap4ts                                         | `[files/globs...]` positionals | Same as `--files`: literal paths, not glob-expanded.                                                         |
+| mutate4ts                                       | `<sourceFile>` positional      | One literal path, the same as `--files <sourceFile>`. The argument is optional once `--files` exists.        |
 
 If a legacy pattern was present and expands to zero paths, the run stays scoped and empty. It does not become a full scan. stepdown-rule in default output keeps today's no-files exit (3) for that case. With `--report json`, that case is exit 2 and no JSON.
 
@@ -165,10 +165,10 @@ Findings, the per-file counts, and the pass/fail decision include only the selec
 
 Extension set for an **explicit** list:
 
-| Tool | Extensions that are in scope |
-| ---- | ---------------------------- |
-| rule-validator, crap4ts | `.ts` `.tsx` `.js` `.jsx` `.mts` `.cts` `.mjs` `.cjs` |
-| stepdown-rule, mutate4ts | `.ts` `.tsx` `.mts` `.cts` |
+| Tool                     | Extensions that are in scope                          |
+| ------------------------ | ----------------------------------------------------- |
+| rule-validator, crap4ts  | `.ts` `.tsx` `.js` `.jsx` `.mts` `.cts` `.mjs` `.cjs` |
+| stepdown-rule, mutate4ts | `.ts` `.tsx` `.mts` `.cts`                            |
 
 A full scan does not use that table. It uses today's discovery, unchanged, so a no-flag run sees the same files as today:
 
@@ -200,12 +200,12 @@ The key uses `/` separators. Keys are case-sensitive. Two spellings that normali
 
 One file per tool, cwd-relative, overridable with `--baseline <path>`:
 
-| Tool | Default path |
-| ---- | ------------ |
+| Tool           | Default path                            |
+| -------------- | --------------------------------------- |
 | rule-validator | `.quality/rule-validator-baseline.json` |
-| mutate4ts | `.quality/mutate4ts-baseline.json` |
-| stepdown-rule | `.quality/stepdown-rule-baseline.json` |
-| crap4ts | `.quality/crap4ts-baseline.json` |
+| mutate4ts      | `.quality/mutate4ts-baseline.json`      |
+| stepdown-rule  | `.quality/stepdown-rule-baseline.json`  |
+| crap4ts        | `.quality/crap4ts-baseline.json`        |
 
 UTF-8, no BOM. Canonical bytes, so a rewrite is stable:
 
@@ -225,12 +225,12 @@ UTF-8, no BOM. Canonical bytes, so a rewrite is stable:
 
 `violations` for a file:
 
-| Tool | Integer |
-| ---- | ------- |
-| rule-validator | Error-severity findings in the file. Warnings are not part of the count and do not fail the run, matching today's warning-only exit 0. |
-| stepdown-rule | `violations.length + nestedFunctionViolations.length + circularDependencies.length` on that file's analysis result, counted after `fix` when the command is `fix`. |
-| crap4ts | Functions in the file whose CRAP score is over the file threshold (`isCrappy`). |
-| mutate4ts | Surviving mutants in the file. A timeout counts as killed, not as a violation. An errored mutant is not a violation; it uses exit 3 from `packages/mutate4ts/docs/adr/0001-mutation-exit-codes.md`. |
+| Tool           | Integer                                                                                                                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| rule-validator | Error-severity findings in the file. Warnings are not part of the count and do not fail the run, matching today's warning-only exit 0.                                                              |
+| stepdown-rule  | `violations.length + nestedFunctionViolations.length + circularDependencies.length` on that file's analysis result, counted after `fix` when the command is `fix`.                                  |
+| crap4ts        | Functions in the file whose CRAP score is over the file threshold (`isCrappy`).                                                                                                                     |
+| mutate4ts      | Surviving mutants in the file. A timeout counts as killed, not as a violation. An errored mutant is not a violation; it uses exit 3 from `packages/mutate4ts/docs/adr/0001-mutation-exit-codes.md`. |
 
 #### Shrink-only
 
@@ -289,13 +289,13 @@ Closed schema. Package PRs must not add fields. `tool` is `rule-validator`, `mut
 
 Exit codes for `--report json`:
 
-| Code | Meaning | Stdout |
-| ---- | ------- | ------ |
-| 0 | Every reported file is `ok`, and the tool has no fatal of its own. | JSON |
-| 1 | One or more files are `fail`. | JSON |
-| 2 | Usage, unreadable or invalid baseline, bad rename map, config error, or a fatal before a report. stepdown's no-files, config, and internal exits use 2 in this mode. | empty |
-| 3 | mutate4ts only. The run finished and at least one mutant errored. Same meaning as ADR 0001. A file can be `ok` while `ok` is false. | JSON |
-| 4 | mutate4ts only. Restoring a source file failed. Same meaning as ADR 0001. | empty |
+| Code | Meaning                                                                                                                                                              | Stdout |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 0    | Every reported file is `ok`, and the tool has no fatal of its own.                                                                                                   | JSON   |
+| 1    | One or more files are `fail`.                                                                                                                                        | JSON   |
+| 2    | Usage, unreadable or invalid baseline, bad rename map, config error, or a fatal before a report. stepdown's no-files, config, and internal exits use 2 in this mode. | empty  |
+| 3    | mutate4ts only. The run finished and at least one mutant errored. Same meaning as ADR 0001. A file can be `ok` while `ok` is false.                                  | JSON   |
+| 4    | mutate4ts only. Restoring a source file failed. Same meaning as ADR 0001.                                                                                            | empty  |
 
 When several mutate4ts outcomes happen in one run, the exit code is the highest of 1, 3, and 4, as ADR 0001 already says. Default mode, without `--report json`, keeps each tool's existing extra codes (stepdown 3, 4, and 5 included) so current callers do not change. The pass/fail decision for violation counts still follows the baseline in both modes.
 
