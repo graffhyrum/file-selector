@@ -2,3 +2,5 @@ node_modules/
 coverage/
 dist/
 .vet-metrics.jsonl
+
+.mutate4ts-cache/
