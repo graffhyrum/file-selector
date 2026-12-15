@@ -121,7 +121,7 @@ function projectSourceFiles(): readonly string[] {
   return found.sort();
 }
 
-function isProjectSource(file: string): boolean {
+export function isProjectSource(file: string): boolean {
   if (file.endsWith(".test.ts")) return false;
   return file.startsWith("src/") || file.startsWith("scripts/");
 }

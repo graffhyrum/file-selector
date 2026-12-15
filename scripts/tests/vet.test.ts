@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { exclusive } from "../../src/tests/lock.test.ts";
 import {
   bunSpawn,
+  isProjectSource,
   runVet,
   vetCommand,
   vetCount,
@@ -60,6 +61,13 @@ test("vet runs the ten gates in order", () => {
   expect(mutate.some((part) => part.endsWith(".test.ts"))).toBe(false);
   expect(mutate.some((part) => part.includes("node_modules"))).toBe(false);
   expect(() => vetLabel(labels.length)).toThrow("no step");
+});
+
+test("project source filter keeps sources and drops tests and docs", () => {
+  expect(isProjectSource("src/cli.ts")).toBe(true);
+  expect(isProjectSource("scripts/vet.ts")).toBe(true);
+  expect(isProjectSource("src/cli.test.ts")).toBe(false);
+  expect(isProjectSource("README.md")).toBe(false);
 });
 
 test("a zero exit continues and a later failure is the vet result", async () => {
