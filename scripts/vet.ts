@@ -1,4 +1,10 @@
 import { fileURLToPath } from "node:url";
+import {
+  spawnEnv,
+  spawnInherit,
+  spawnQuiet,
+  stringEnv,
+} from "./lib/subprocess.ts";
 
 const HELP = `Usage: bun run vet [--quiet]
 
@@ -134,53 +140,14 @@ export async function bunSpawn(
   argv: readonly string[],
   env: Readonly<Record<string, string>> | undefined,
 ): Promise<number> {
-  const proc = Bun.spawn([...argv], {
-    stdin: "ignore",
-    stdout: "inherit",
-    stderr: "inherit",
-    env: spawnEnv(env),
-  });
-  return proc.exited;
+  return spawnInherit(argv, spawnEnv(env));
 }
 
 export async function quietSpawn(
   argv: readonly string[],
   env: Readonly<Record<string, string>> | undefined,
 ): Promise<number> {
-  const proc = Bun.spawn([...argv], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    env: spawnEnv(env),
-  });
-  const stdout = await new Response(proc.stdout).text();
-  const stderr = await new Response(proc.stderr).text();
-  const code = await proc.exited;
-  if (code === 0) return code;
-  writeCaptured(stdout, stderr);
-  return code;
-}
-
-function writeCaptured(stdout: string, stderr: string): void {
-  if (stdout !== "") process.stdout.write(stdout);
-  if (stderr !== "") process.stderr.write(stderr);
-}
-
-function spawnEnv(
-  env: Readonly<Record<string, string>> | undefined,
-): Record<string, string> {
-  return stringEnv(env === undefined ? process.env : env);
-}
-
-function stringEnv(
-  source: NodeJS.ProcessEnv | Readonly<Record<string, string>>,
-): Record<string, string> {
-  const copy: Record<string, string> = {};
-  for (const [key, value] of Object.entries(source)) {
-    if (typeof value !== "string") continue;
-    copy[key] = value;
-  }
-  return copy;
+  return spawnQuiet(argv, spawnEnv(env));
 }
 
 if (import.meta.main) process.exit(await main(process.argv));

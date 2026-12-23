@@ -1,4 +1,5 @@
-import { appendMetric, type PushMetric } from "./metrics.ts";
+import { appendMetric, type PushMetric } from "./lib/metrics.ts";
+import { spawnEnv, spawnInherit } from "./lib/subprocess.ts";
 
 const METRICS = ".vet-metrics.jsonl";
 
@@ -54,12 +55,7 @@ function isHookName(
 export type Spawn = (argv: readonly string[]) => Promise<number>;
 
 export async function bunSpawn(argv: readonly string[]): Promise<number> {
-  const proc = Bun.spawn([...argv], {
-    stdin: "ignore",
-    stdout: "inherit",
-    stderr: "inherit",
-  });
-  return proc.exited;
+  return spawnInherit(argv, spawnEnv(undefined));
 }
 
 if (import.meta.main) process.exit(await main(process.argv));
