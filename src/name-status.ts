@@ -37,6 +37,22 @@ export function selectionDeletes(selection: Selection): readonly string[] {
   return selection.deletes;
 }
 
+export function createSelection(
+  files: readonly string[],
+  renames: readonly Rename[],
+  deletes: readonly string[],
+): Selection {
+  return {
+    files: [...files],
+    renames: [...renames],
+    deletes: [...deletes],
+  };
+}
+
+export function renameTabLine(rename: Rename): string {
+  return `${rename.from}\t${rename.to}`;
+}
+
 export function toSelection(bytes: Uint8Array): Selection {
   const selection = selectChanges(parseNameStatus(bytes));
   assertPortablePaths(selection);

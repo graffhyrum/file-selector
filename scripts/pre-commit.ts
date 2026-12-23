@@ -2,13 +2,14 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { appendMetric, type PreCommitMetric } from "./metrics.ts";
 import {
-  listedFiles,
-  listedRenames,
-  partialMessage,
-  partialPaths,
-} from "./staged.ts";
+  formatPathList,
+  formatRenameTabList,
+  parseSelectionJson,
+} from "../src/format.ts";
+import { selectionFiles, selectionRenames } from "../src/name-status.ts";
+import { appendMetric, type PreCommitMetric } from "./metrics.ts";
+import { partialMessage, partialPaths } from "./staged.ts";
 
 const METRICS = ".vet-metrics.jsonl";
 const FORMAT_EXT = [
@@ -85,10 +86,11 @@ async function commitOutcome(
   const refused = selectorOutcome(selected, writeErr);
   if (refused !== undefined) return refused;
   let files: readonly string[];
-  let renames: readonly string[];
+  let renameLines: string;
   try {
-    files = listedFiles(selected[1]);
-    renames = listedRenames(selected[1]);
+    const selection = parseSelectionJson(selected[1]);
+    files = selectionFiles(selection);
+    renameLines = formatRenameTabList(selectionRenames(selection));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     writeErr(`${message}\n`);
@@ -98,15 +100,10 @@ async function commitOutcome(
     return { exitCode: 0, fileCount: 0, failedStep: null };
   }
   const [filesPath, renamesPath] = await writeLists(
-    textList(files),
-    textList(renames),
+    formatPathList(files),
+    renameLines,
   );
   return gateOutcome(spawn, files, filesPath, renamesPath, writeErr, writeOut);
-}
-
-function textList(lines: readonly string[]): string {
-  if (lines.length === 0) return "";
-  return `${lines.join("\n")}\n`;
 }
 
 function statusOutcome(

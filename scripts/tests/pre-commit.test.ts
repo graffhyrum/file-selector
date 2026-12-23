@@ -12,7 +12,7 @@ import {
   writeSelectionFiles,
   type Spawn,
 } from "../pre-commit.ts";
-import { listedFiles, listedRenames, partialPaths } from "../staged.ts";
+import { partialPaths } from "../staged.ts";
 
 function selection(
   files: readonly string[],
@@ -54,46 +54,6 @@ test("porcelain reports only paths that are staged and dirty", () => {
   expect(partialPaths('MM foo"\n')).toEqual(['foo"']);
   expect(partialPaths('MM "foo\n')).toEqual(['"foo']);
   expect(partialPaths('MM ""\n')).toEqual([""]);
-});
-
-test("listed files and renames come from the selector document", () => {
-  const stdout = selection(
-    ["src/cli.ts", "README.md"],
-    [["old.ts", "src/cli.ts"]],
-  );
-  expect(listedFiles(stdout)).toEqual(["src/cli.ts", "README.md"]);
-  expect(listedRenames(stdout)).toEqual(["old.ts\tsrc/cli.ts"]);
-  expect(listedFiles(selection([]))).toEqual([]);
-  expect(listedRenames(selection([]))).toEqual([]);
-});
-
-test("a selector document that is not a selection is refused", () => {
-  expect(() => listedFiles("not-json")).toThrow(
-    'file-selector: selection is not JSON: JSON Parse error: Unexpected identifier "not"',
-  );
-  expect(() => listedFiles("null")).toThrow("selection is not an object");
-  expect(() => listedFiles("[]")).toThrow("selection is not an object");
-  expect(() => listedFiles('{"files":"nope"}')).toThrow(
-    "selection files is not an array",
-  );
-  expect(() => listedFiles('{"files":[1]}')).toThrow(
-    "selection files entry is not a string",
-  );
-  expect(() => listedRenames('{"files":[],"renames":"nope"}')).toThrow(
-    "selection renames is not an array",
-  );
-  expect(() => listedRenames('{"files":[],"renames":[1]}')).toThrow(
-    "selection rename is not an object",
-  );
-  expect(() => listedRenames('{"files":[],"renames":[null]}')).toThrow(
-    "selection rename is not an object",
-  );
-  expect(() => listedRenames('{"files":[],"renames":[[]]}')).toThrow(
-    "selection rename is not an object",
-  );
-  expect(() =>
-    listedRenames('{"files":[],"renames":[{"from":1,"to":"a.ts"}]}'),
-  ).toThrow("selection rename paths are not strings");
 });
 
 test("an empty selection does not start a gate", async () => {
