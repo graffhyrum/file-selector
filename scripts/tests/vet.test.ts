@@ -57,7 +57,8 @@ test("vet runs the ten gates in order", () => {
   expect(mutate).toContain("scripts/setup-hooks.ts");
   expect(mutate).toContain("scripts/pre-push.ts");
   expect(mutate).toContain("scripts/staged.ts");
-  expect(mutate).toContain("scripts/metrics.ts");
+  expect(mutate).toContain("scripts/lib/metrics.ts");
+  expect(mutate).toContain("scripts/lib/subprocess.ts");
   expect(mutate.some((part) => part.endsWith(".test.ts"))).toBe(false);
   expect(mutate.some((part) => part.includes("node_modules"))).toBe(false);
   expect(() => vetLabel(labels.length)).toThrow("no step");

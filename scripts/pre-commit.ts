@@ -8,7 +8,8 @@ import {
   parseSelectionJson,
 } from "../src/format.ts";
 import { selectionFiles, selectionRenames } from "../src/name-status.ts";
-import { appendMetric, type PreCommitMetric } from "./metrics.ts";
+import { appendMetric, type PreCommitMetric } from "./lib/metrics.ts";
+import { spawnCapture, spawnEnvWithBin } from "./lib/subprocess.ts";
 import { partialMessage, partialPaths } from "./staged.ts";
 
 const METRICS = ".vet-metrics.jsonl";
@@ -247,41 +248,7 @@ export async function bunSpawn(
   argv: readonly string[],
   env: Readonly<Record<string, string>> | undefined,
 ): Promise<readonly [number, string, string]> {
-  const proc = Bun.spawn([...argv], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    env: spawnEnv(env),
-  });
-  const stdout = await new Response(proc.stdout).text();
-  const stderr = await new Response(proc.stderr).text();
-  return [await proc.exited, stdout, stderr];
-}
-
-function spawnEnv(
-  env: Readonly<Record<string, string>> | undefined,
-): Record<string, string> {
-  return withBin(stringEnv(env === undefined ? process.env : env));
-}
-
-function withBin(env: Record<string, string>): Record<string, string> {
-  const binDir = fileURLToPath(
-    new URL("../node_modules/.bin", import.meta.url),
-  );
-  const next = { ...env };
-  next.PATH = `${binDir}${path.delimiter}${env.PATH ?? ""}`;
-  return next;
-}
-
-function stringEnv(
-  source: NodeJS.ProcessEnv | Readonly<Record<string, string>>,
-): Record<string, string> {
-  const copy: Record<string, string> = {};
-  for (const [key, value] of Object.entries(source)) {
-    if (typeof value !== "string") continue;
-    copy[key] = value;
-  }
-  return copy;
+  return spawnCapture(argv, spawnEnvWithBin(env));
 }
 
 if (import.meta.main) process.exit(await main());

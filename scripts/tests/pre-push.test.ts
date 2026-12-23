@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { exclusive } from "../../src/tests/lock.test.ts";
-import { appendMetric } from "../metrics.ts";
+import { appendMetric } from "../lib/metrics.ts";
 import { bunSpawn, main, runPushHook, type Spawn } from "../pre-push.ts";
 
 test("a push hook runs vet and records the result", async () => {
