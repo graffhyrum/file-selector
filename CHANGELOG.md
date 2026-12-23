@@ -1,5 +1,11 @@
 # @graffhyrum/file-selector
 
+## 1.0.1
+
+### Patch Changes
+
+- aded9e2: Centralize `ts-quality/file-selector/v1` JSON read/write in `src/format.ts` and extract shared subprocess and metrics helpers under `scripts/lib/`.
+
 ## 1.0.0
 
 ### Major Changes
