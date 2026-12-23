@@ -18,19 +18,18 @@ const labels = [
   "lint",
   "test",
   "stepdown-rule",
-  "rule-validator",
   "crap4ts",
   "deslop-please-ts",
   "mutate4ts",
 ];
 
-test("vet runs the ten gates in order", () => {
+test("vet runs the nine gates in order", () => {
   expect(vetCount()).toBe(labels.length);
   expect(labels.map((_, index) => vetLabel(index))).toEqual(labels);
   expect(vetCommand(0)).toEqual(["bun", "fmt", "--no-script", "--check"]);
   expect(vetCommand(1)).toEqual(["bun", "audit"]);
   expect(vetCommand(2)).toEqual(["bun", "check", "--no-script"]);
-  expect(vetCommand(3)).toEqual(["bun", "lint", "--type-aware"]);
+  expect(vetCommand(3)).toEqual(["bun", "lint", "--no-script", "--type-aware"]);
   expect(vetCommand(4)).toEqual(["bun", "test", "--coverage"]);
   expect(vetCommand(5)).toEqual([
     "stepdown-rule",
@@ -38,8 +37,7 @@ test("vet runs the ten gates in order", () => {
     "src/**/*.ts",
     "scripts/**/*.ts",
   ]);
-  expect(vetCommand(6)).toEqual(["rule-validator"]);
-  expect(vetCommand(7)).toEqual([
+  expect(vetCommand(6)).toEqual([
     "crap4ts",
     "-c",
     "coverage/lcov.info",
@@ -48,8 +46,8 @@ test("vet runs the ten gates in order", () => {
     "--exclude",
     "**/*.test.ts",
   ]);
-  expect(vetCommand(8)).toEqual(["deslop-please-ts"]);
-  const mutate = vetCommand(9);
+  expect(vetCommand(7)).toEqual(["deslop-please-ts"]);
+  const mutate = vetCommand(8);
   expect(mutate[0]).toBe("mutate4ts");
   expect(mutate).toContain("src/cli.ts");
   expect(mutate).toContain("scripts/vet.ts");
@@ -90,10 +88,9 @@ test("a zero exit continues and a later failure is the vet result", async () => 
     "bun fmt --no-script --check",
     "bun audit",
     "bun check --no-script",
-    "bun lint --type-aware",
+    "bun lint --no-script --type-aware",
     "bun test --coverage",
     "stepdown-rule analyze src/**/*.ts scripts/**/*.ts",
-    "rule-validator",
     "crap4ts -c coverage/lcov.info -f lcov --exclude **/*.test.ts",
   ]);
 });
@@ -135,7 +132,7 @@ test("source discovery follows this file, not the process cwd", async () => {
     const cwd = process.cwd();
     process.chdir(tmpdir());
     try {
-      expect(vetCommand(9)).toContain("src/cli.ts");
+      expect(vetCommand(8)).toContain("src/cli.ts");
     } finally {
       process.chdir(cwd);
     }

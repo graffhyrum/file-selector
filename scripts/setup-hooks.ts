@@ -1,3 +1,5 @@
+if (import.meta.main) process.exit(main());
+
 export function main(): number {
   return setupHooks(process.cwd());
 }
@@ -50,5 +52,3 @@ export function gitText(stdout: unknown): string {
   if (value.endsWith("\n")) return value.slice(0, -1);
   return value;
 }
-
-if (import.meta.main) process.exit(main());

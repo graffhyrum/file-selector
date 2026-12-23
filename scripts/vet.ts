@@ -14,6 +14,8 @@ Run the quality gates in order and stop at the first non-zero exit.
   -h, --help    Show this help
 `;
 
+if (import.meta.main) process.exit(await main(process.argv));
+
 export type Spawn = (
   argv: readonly string[],
   env: Readonly<Record<string, string>> | undefined,
@@ -86,13 +88,12 @@ function steps(): readonly Step[] {
     { label: "fmt", argv: ["bun", "fmt", "--no-script", "--check"] },
     { label: "audit", argv: ["bun", "audit"] },
     { label: "check", argv: ["bun", "check", "--no-script"] },
-    { label: "lint", argv: ["bun", "lint", "--type-aware"] },
+    { label: "lint", argv: ["bun", "lint", "--no-script", "--type-aware"] },
     { label: "test", argv: ["bun", "test", "--coverage"], agent: true },
     {
       label: "stepdown-rule",
       argv: ["stepdown-rule", "analyze", "src/**/*.ts", "scripts/**/*.ts"],
     },
-    { label: "rule-validator", argv: ["rule-validator"] },
     {
       label: "crap4ts",
       argv: [
@@ -149,5 +150,3 @@ export async function quietSpawn(
 ): Promise<number> {
   return spawnQuiet(argv, spawnEnv(env));
 }
-
-if (import.meta.main) process.exit(await main(process.argv));

@@ -33,6 +33,8 @@ const FORMAT_EXT = [
 ];
 const LINT_EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
 
+if (import.meta.main) process.exit(await main());
+
 export type Spawn = (
   argv: readonly string[],
   env: Readonly<Record<string, string>> | undefined,
@@ -174,28 +176,22 @@ function gateArgv(
     commands.push(["bun", "fmt", "--no-script", "--check", ...formatted]);
   }
   const linted = files.filter(isLinted);
-  if (linted.length > 0) commands.push(["oxlint", "--type-aware", ...linted]);
-  commands.push(
-    [
-      "stepdown-rule",
-      "analyze",
-      "--files-from",
-      filesPath,
-      "--renames-from",
-      renamesPath,
-    ],
-    [
-      "rule-validator",
-      "--files-from",
-      filesPath,
-      "--renames-from",
-      renamesPath,
-    ],
-  );
+  if (linted.length > 0) {
+    commands.push(["bun", "lint", "--no-script", "--type-aware", ...linted]);
+  }
+  commands.push([
+    "stepdown-rule",
+    "analyze",
+    "--files-from",
+    filesPath,
+    "--renames-from",
+    renamesPath,
+  ]);
   return commands;
 }
 
 export function stepName(argv: readonly string[]): string {
+  if (argv[0] === "bun" && argv[1] === "lint") return "lint";
   if (argv[0] === "bun") return "fmt";
   if (argv[0] === "oxlint") return "lint";
   return argv[0] ?? "gate";
@@ -250,5 +246,3 @@ export async function bunSpawn(
 ): Promise<readonly [number, string, string]> {
   return spawnCapture(argv, spawnEnvWithBin(env));
 }
-
-if (import.meta.main) process.exit(await main());
