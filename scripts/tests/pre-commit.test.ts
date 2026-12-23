@@ -98,7 +98,7 @@ test("staged paths are checked and a failing gate stops", async () => {
     }
     if (argv.includes("--staged")) return [0, stdout, ""];
     expect(env).toBeUndefined();
-    if (argv[0] === "oxlint") return [1, "out", "bad\n"];
+    if (argv[0] === "bun" && argv[1] === "lint") return [1, "out", "bad\n"];
     return [0, "", ""];
   };
   const errors: string[] = [];
@@ -145,7 +145,13 @@ test("staged paths are checked and a failing gate stops", async () => {
     "src/cli.ts",
     "README.md",
   ]);
-  expect(seen[3]).toEqual(["oxlint", "--type-aware", "src/cli.ts"]);
+  expect(seen[3]).toEqual([
+    "bun",
+    "lint",
+    "--no-script",
+    "--type-aware",
+    "src/cli.ts",
+  ]);
   expect(seen).toHaveLength(4);
   expect(errors).toEqual(["bad\n"]);
   expect(output).toEqual(["out"]);
@@ -183,13 +189,14 @@ test("a path with no formatter or linter still runs the architecture gates", asy
       },
     ),
   ).toBe(0);
-  expect(seen).toEqual(["git", "bun", "stepdown-rule", "rule-validator"]);
+  expect(seen).toEqual(["git", "bun", "stepdown-rule"]);
 });
 
 test("stepName names fmt, lint, and the command", () => {
   expect(stepName(["bun", "fmt"])).toBe("fmt");
   expect(stepName(["oxlint"])).toBe("lint");
-  expect(stepName(["rule-validator"])).toBe("rule-validator");
+  expect(stepName(["bun", "lint"])).toBe("lint");
+  expect(stepName(["custom", "other"])).toBe("custom");
   expect(stepName([])).toBe("gate");
 });
 
@@ -229,14 +236,7 @@ test("every gate exiting zero finishes the commit hook", async () => {
     ),
   ).toBe(0);
   expect(lists).toEqual([["src/cli.ts\n", ""]]);
-  expect(seen).toEqual([
-    "git",
-    "bun",
-    "bun",
-    "oxlint",
-    "stepdown-rule",
-    "rule-validator",
-  ]);
+  expect(seen).toEqual(["git", "bun", "bun", "bun", "stepdown-rule"]);
 });
 
 test("a dirty staged path fails before the selector runs", async () => {

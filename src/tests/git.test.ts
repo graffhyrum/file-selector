@@ -8,14 +8,28 @@ import {
   spawnGit,
 } from "../git.ts";
 
-test("spawnGit returns stdout from a successful git command", async () => {
-  const result = await spawnGit(
-    ["rev-parse", "--is-inside-work-tree"],
-    process.cwd(),
-  );
-  expect(gitExitedOk(result)).toBe(true);
-  expect(new TextDecoder().decode(gitStdout(result))).toBe("true\n");
-});
+const insideWorkTree = (() => {
+  const result = Bun.spawnSync(["git", "rev-parse", "--is-inside-work-tree"], {
+    cwd: process.cwd(),
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  if (result.exitCode !== 0) return false;
+  return new TextDecoder().decode(result.stdout).trim() === "true";
+})();
+
+test.skipIf(!insideWorkTree)(
+  "spawnGit returns stdout from a successful git command",
+  async () => {
+    const result = await spawnGit(
+      ["rev-parse", "--is-inside-work-tree"],
+      process.cwd(),
+    );
+    expect(gitExitedOk(result)).toBe(true);
+    expect(new TextDecoder().decode(gitStdout(result))).toBe("true\n");
+  },
+);
 
 test("spawnGit reports a command that cannot start", async () => {
   let message = "";

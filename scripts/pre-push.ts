@@ -3,6 +3,8 @@ import { spawnEnv, spawnInherit } from "./lib/subprocess.ts";
 
 const METRICS = ".vet-metrics.jsonl";
 
+if (import.meta.main) process.exit(await main(process.argv));
+
 export async function main(
   argv: readonly string[],
   spawn: Spawn = bunSpawn,
@@ -57,5 +59,3 @@ export type Spawn = (argv: readonly string[]) => Promise<number>;
 export async function bunSpawn(argv: readonly string[]): Promise<number> {
   return spawnInherit(argv, spawnEnv(undefined));
 }
-
-if (import.meta.main) process.exit(await main(process.argv));

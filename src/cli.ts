@@ -32,6 +32,8 @@ Exit codes:
   2  Usage error, not a git repository, or git failed. Stdout is empty.
 `;
 
+if (import.meta.main) process.exit(await main(process.argv));
+
 type Options =
   | { readonly kind: "help" }
   | { readonly kind: "version" }
@@ -152,5 +154,3 @@ async function readVersion(): Promise<string> {
   }
   return pkg.version;
 }
-
-if (import.meta.main) process.exit(await main(process.argv));
